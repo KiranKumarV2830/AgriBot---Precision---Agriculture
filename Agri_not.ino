@@ -1,98 +1,79 @@
-// Agri-Bot (PS No: P37) - Camera-Free Beginner Arduino Uno Code
-// Hardware: Arduino Uno, L293D Motor Driver, 2x IR Sensors, 5V Relay, Mini Pump
+/*
+ * Project: AgriBot - Targeted Pesticide Spraying Robot
+ * Team: Innovatrix (RNSIT)
+ * Board: Arduino Uno
+ * Hardware: 1x IR Sensor, L293D Motor Driver, 5V Relay Module, Water Pump
+ */
 
-// Sensor Pins
-const int IR_LINE_PIN  = 2;  // Downward IR sensor following the black line
-const int IR_PLANT_PIN = 3;  // Sideways IR sensor detecting diseased plant/marker
+// --- Pin Definitions ---
+const int IR_SENSOR_PIN = 2;     // Digital output from single IR sensor module
 
-// L293D Motor Driver Pins
-const int LEFT_MOTOR_1  = 4;
-const int LEFT_MOTOR_2  = 5;
-const int RIGHT_MOTOR_1 = 6;
-const int RIGHT_MOTOR_2 = 7;
+// L293D Motor Driver pins (adjust to match your wiring)
+const int MOTOR_L_IN1 = 5;
+const int MOTOR_L_IN2 = 6;
+const int MOTOR_R_IN3 = 9;
+const int MOTOR_R_IN4 = 10;
 
-// 5V Relay Pin (controls water pump)
-const int RELAY_PIN = 8;
+const int RELAY_PUMP_PIN = 7;    // Control pin for 5V relay module
 
-int sprayCount = 0;
+// --- Relay Logic (most 5V relay modules are active-LOW) ---
+const int RELAY_ON  = LOW;
+const int RELAY_OFF = HIGH;
 
-void moveForward() {
-  digitalWrite(LEFT_MOTOR_1, HIGH);
-  digitalWrite(LEFT_MOTOR_2, LOW);
-  digitalWrite(RIGHT_MOTOR_1, HIGH);
-  digitalWrite(RIGHT_MOTOR_2, LOW);
-}
+// --- Timing Constants (milliseconds) ---
+const unsigned long SPRAY_DURATION_MS = 1200;  // Spray burst length per detection
+const unsigned long SPRAY_COOLDOWN_MS = 1500;  // Pause before re-spraying same area
 
-void turnSlightLeft() {
-  digitalWrite(LEFT_MOTOR_1, LOW);
-  digitalWrite(LEFT_MOTOR_2, LOW);
-  digitalWrite(RIGHT_MOTOR_1, HIGH);
-  digitalWrite(RIGHT_MOTOR_2, LOW);
-}
-
-void turnSlightRight() {
-  digitalWrite(LEFT_MOTOR_1, HIGH);
-  digitalWrite(LEFT_MOTOR_2, LOW);
-  digitalWrite(RIGHT_MOTOR_1, LOW);
-  digitalWrite(RIGHT_MOTOR_2, LOW);
-}
-
-void stopCart() {
-  digitalWrite(LEFT_MOTOR_1, LOW);
-  digitalWrite(LEFT_MOTOR_2, LOW);
-  digitalWrite(RIGHT_MOTOR_1, LOW);
-  digitalWrite(RIGHT_MOTOR_2, LOW);
-}
-
-void sprayPlant() {
-  stopCart();
-  delay(300);
-
-  // Turn pump ON for 1 second (swap HIGH/LOW if your relay is Active-Low)
-  digitalWrite(RELAY_PIN, HIGH);
-  delay(1000);
-  digitalWrite(RELAY_PIN, LOW);
-
-  sprayCount++;
-  Serial.print("SPRAY_EVENT:");
-  Serial.println(sprayCount);
-
-  // Drive past the sprayed plant so it does not re-trigger immediately
-  moveForward();
-  delay(900);
-}
+unsigned long lastSprayEndTime = 0;
 
 void setup() {
+  pinMode(IR_SENSOR_PIN, INPUT);
+
+  pinMode(MOTOR_L_IN1, OUTPUT);
+  pinMode(MOTOR_L_IN2, OUTPUT);
+  pinMode(MOTOR_R_IN3, OUTPUT);
+  pinMode(MOTOR_R_IN4, OUTPUT);
+
+  pinMode(RELAY_PUMP_PIN, OUTPUT);
+  digitalWrite(RELAY_PUMP_PIN, RELAY_OFF);
+
+  stopMotors();
   Serial.begin(9600);
-
-  pinMode(IR_LINE_PIN, INPUT);
-  pinMode(IR_PLANT_PIN, INPUT);
-
-  pinMode(LEFT_MOTOR_1, OUTPUT);
-  pinMode(LEFT_MOTOR_2, OUTPUT);
-  pinMode(RIGHT_MOTOR_1, OUTPUT);
-  pinMode(RIGHT_MOTOR_2, OUTPUT);
-
-  pinMode(RELAY_PIN, OUTPUT);
-  digitalWrite(RELAY_PIN, LOW);
-
-  Serial.println("Agri-Bot P37 Ready!");
+  Serial.println("AgriBot initialized.");
 }
 
 void loop() {
-  int lineState  = digitalRead(IR_LINE_PIN);
-  int plantState = digitalRead(IR_PLANT_PIN);
+  int irState = digitalRead(IR_SENSOR_PIN);
+  bool targetDetected = (irState == LOW); // Most IR modules output LOW when an object is detected
+  unsigned long now = millis();
 
-  // 1. Check if side IR sensor detects a target diseased plant/marker (LOW = object detected)
-  if (plantState == LOW) {
-    sprayPlant();
-    return;
-  }
+  if (targetDetected && (now - lastSprayEndTime >= SPRAY_COOLDOWN_MS)) {
+    // Pause driving briefly for targeted spraying
+    stopMotors();
+    Serial.println("Target detected -> Spraying...");
 
-  // 2. Single-sensor edge line following along the black tape
-  if (lineState == HIGH) {
-    turnSlightLeft();   // On black line: steer slightly along the edge
+    digitalWrite(RELAY_PUMP_PIN, RELAY_ON);
+    delay(SPRAY_DURATION_MS);
+    digitalWrite(RELAY_PUMP_PIN, RELAY_OFF);
+
+    lastSprayEndTime = millis();
+    Serial.println("Spray complete -> Resuming drive.");
   } else {
-    turnSlightRight();  // Off black line: steer slightly back toward the line
+    digitalWrite(RELAY_PUMP_PIN, RELAY_OFF);
+    moveForward();
   }
+}
+
+void moveForward() {
+  digitalWrite(MOTOR_L_IN1, HIGH);
+  digitalWrite(MOTOR_L_IN2, LOW);
+  digitalWrite(MOTOR_R_IN3, HIGH);
+  digitalWrite(MOTOR_R_IN4, LOW);
+}
+
+void stopMotors() {
+  digitalWrite(MOTOR_L_IN1, LOW);
+  digitalWrite(MOTOR_L_IN2, LOW);
+  digitalWrite(MOTOR_R_IN3, LOW);
+  digitalWrite(MOTOR_R_IN4, LOW);
 }
